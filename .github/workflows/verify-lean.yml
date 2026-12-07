@@ -1,0 +1,48 @@
+name: Verify Lean Proof (Self-Hosted ARM64)
+
+on:
+  push:
+    branches:
+      - 'ops/lean-runner'
+      - 'verify/**'
+
+jobs:
+  verify:
+    runs-on: [self-hosted, Linux, ARM64]
+    steps:
+      - name: Checkout repo (preserve .lake cache)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          clean: false
+
+      - name: Ensure elan & Lean 4 toolchain
+        run: |
+          export PATH="$HOME/.elan/bin:$PATH"
+          if ! command -v elan >/dev/null 2>&1; then
+            curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          fi
+          elan --version
+          cd lean
+          lean --version
+          df -h .
+
+      - name: Fetch Mathlib cache
+        run: |
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd lean
+          lake exe cache get
+          df -h .
+
+      - name: Verify target module (if .verify-target exists)
+        run: |
+          export PATH="$HOME/.elan/bin:$PATH"
+          if [ -f .verify-target ]; then
+            MOD=$(cat .verify-target | tr -d '[:space:]')
+            echo "Building target module: $MOD"
+            cd lean
+            lake build "$MOD"
+            echo "VERIFIED: $MOD"
+          else
+            echo "No .verify-target file; cache warmup complete."
+          fi
